@@ -1,6 +1,8 @@
 import re, zipfile, tempfile, os
 import numpy as np, soundfile as sf, gradio as gr
-import engines, translate
+import engines, translate, procs
+
+REMOTE = bool(os.environ.get("VOICEDUB_REMOTE"))  # Colab etc.: no local-process panel
 
 
 def chunks(text, n=200):
@@ -77,8 +79,30 @@ def narrate(text, lang, ref, model, a, b, progress=gr.Progress()):
     return f
 
 
+def refresh():
+    rows = procs.listing()
+    return gr.update(choices=[(f"{n} — {mb:,} MB ({k}개 프로세스)", n) for n, mb, k, _ in rows], value=[])
+
+
+def quit_sel(names):
+    if not names:
+        raise gr.Error("종료할 프로그램을 선택하세요.")
+    msg = procs.quit_programs(set(names))
+    import time; time.sleep(2)
+    return msg, refresh()
+
+
 with gr.Blocks(title="Voice Dub") as ui:
     gr.Markdown("# 내 목소리로 나레이션 · 다국어 녹음 (로컬, 무료)")
+    if not REMOTE:
+        with gr.Accordion("메모리를 많이 쓰는 프로그램 (닫으면 생성이 빨라집니다)", open=True):
+            gr.Markdown("선택한 프로그램에 **정상 종료(SIGTERM)** 요청을 보냅니다. 저장 안 한 작업은 사라질 수 있으니 먼저 저장하세요. "
+                        "표시 용량은 실제 점유보다 작게 보일 수 있습니다(압축·스왑 제외). Finder·터미널·Claude 등은 보호됩니다.")
+            plist = gr.CheckboxGroup(label="종료할 프로그램 선택")
+            with gr.Row():
+                rbtn, kbtn = gr.Button("새로고침"), gr.Button("선택한 프로그램 종료", variant="stop")
+            pmsg = gr.Textbox(label="결과", interactive=False)
+            rbtn.click(refresh, None, plist); kbtn.click(quit_sel, plist, [pmsg, plist]); ui.load(refresh, None, plist)
     with gr.Row():
         model = gr.Dropdown([(c.label, k) for k, c in engines.REGISTRY.items()], value="chatterbox-mtl", label="TTS 모델")
         ref = gr.Audio(sources=["upload", "microphone"], type="filepath", label="내 목소리 샘플 (조용한 곳, 10~30초)")
@@ -108,4 +132,4 @@ with gr.Blocks(title="Voice Dub") as ui:
         sbtn.click(synth, [table, ref, model, a, b], [outs, zf])
 
 if __name__ == "__main__":
-    ui.launch(server_name="127.0.0.1")
+    ui.launch(server_name="0.0.0.0" if REMOTE else "127.0.0.1", share=REMOTE)

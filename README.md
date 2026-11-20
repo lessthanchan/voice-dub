@@ -7,3 +7,6 @@ HF_HOME=/Volumes/NXGames/.hf .venv/bin/python app.py   # model cache lives on NX
 Flow: pick TTS model → upload/record 10–30 s sample → source text → ① translate (NLLB-200, editable table) → ② generate (wav per language + zip).
 Add a model: class in `engines.py` + `REGISTRY` entry. `xtts-v2` needs `uv pip install coqui-tts` (untested; non-commercial license).
 Self-check: `python selftest.py` (macOS `say` voice as sample).
+
+## Colab (free GPU, much faster)
+Upload `colab/voice_dub.ipynb` at colab.research.google.com, set runtime to T4 GPU, run all cells, open the printed gradio.live URL. (Not yet run on real Colab.)
