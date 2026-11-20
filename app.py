@@ -19,6 +19,7 @@ def do_translate(text, src, langs, progress=gr.Progress()):
     rows = []
     for l in progress.tqdm(langs):
         rows.append([l, translate.translate(text, src, l)])
+    translate.unload()
     return rows
 
 
@@ -30,6 +31,7 @@ def do_synth(rows, ref, model, params_json, progress=gr.Progress()):
         raise gr.Error("언어별 텍스트 표가 비어 있습니다. ① 번역을 먼저 누르거나 표에 직접 입력하세요.")
     eng = engines.get(model)
     p = dict(zip(eng.params, params_json))
+    gr.Info("모델이 무겁습니다: 짧은 문장도 수십 초, 긴 글은 분 단위입니다. 창을 닫지 말고 진행 표시를 보세요.")
     d = tempfile.mkdtemp(prefix="voicedub_")
     paths = []
     for lang, text in progress.tqdm(rows):

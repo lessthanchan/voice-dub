@@ -10,6 +10,12 @@ NLLB = {"ar": "arb_Arab", "da": "dan_Latn", "de": "deu_Latn", "el": "ell_Grek", 
 _m = {}
 
 
+def unload():
+    """Free ~2.5 GB so the TTS model has the RAM (16 GB machine)."""
+    import gc
+    _m.clear(); gc.collect()
+
+
 def translate(text, src, tgt):
     if src == tgt:
         return text
