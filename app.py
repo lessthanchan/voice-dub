@@ -25,11 +25,14 @@ def do_translate(text, src, langs, progress=gr.Progress()):
 def do_synth(rows, ref, model, params_json, progress=gr.Progress()):
     if not ref:
         raise gr.Error("목소리 샘플(10~30초)을 올리거나 녹음하세요.")
+    rows = [(str(l).strip(), str(t)) for l, t in rows.values.tolist() if str(l).strip() and str(t).strip() not in ("", "nan")]
+    if not rows:
+        raise gr.Error("언어별 텍스트 표가 비어 있습니다. ① 번역을 먼저 누르거나 표에 직접 입력하세요.")
     eng = engines.get(model)
     p = dict(zip(eng.params, params_json))
     d = tempfile.mkdtemp(prefix="voicedub_")
     paths = []
-    for lang, text in progress.tqdm(rows.values.tolist()):
+    for lang, text in progress.tqdm(rows):
         if lang not in eng.languages:
             gr.Warning(f"{lang}: 이 모델은 미지원 → 건너뜀"); continue
         wavs = [eng.synth(c, lang, ref, **p) for c in chunks(str(text))]
@@ -38,6 +41,8 @@ def do_synth(rows, ref, model, params_json, progress=gr.Progress()):
         gap = np.zeros(int(eng.sr * 0.25), dtype=np.float32)
         out = np.concatenate([x for w in wavs for x in (w, gap)][:-1])
         f = os.path.join(d, f"{lang}.wav"); sf.write(f, out, eng.sr); paths.append(f)
+    if not paths:
+        raise gr.Error("생성된 파일이 없습니다. 선택한 언어를 이 모델이 지원하지 않습니다.")
     z = os.path.join(d, "dub.zip")
     with zipfile.ZipFile(z, "w") as zf:
         [zf.write(f, os.path.basename(f)) for f in paths]
@@ -52,26 +57,53 @@ def synth(rows, ref, model, a, b, progress=gr.Progress()):
     return do_synth(rows, ref, model, [a, b], progress)
 
 
+def narrate(text, lang, ref, model, a, b, progress=gr.Progress()):
+    if not ref:
+        raise gr.Error("목소리 샘플(10~30초)을 올리거나 녹음하세요.")
+    if not text.strip():
+        raise gr.Error("읽을 텍스트를 입력하세요.")
+    eng = engines.get(model)
+    if lang not in eng.languages:
+        raise gr.Error(f"{lang}: 이 모델은 지원하지 않는 언어입니다.")
+    p = dict(zip(eng.params, [a, b]))
+    gap = np.zeros(int(eng.sr * 0.25), dtype=np.float32)
+    wavs = []
+    for c in progress.tqdm(chunks(text)):
+        wavs += [eng.synth(c, lang, ref, **p), gap]
+    f = os.path.join(tempfile.mkdtemp(prefix="voicedub_"), "narration.wav")
+    sf.write(f, np.concatenate(wavs[:-1]), eng.sr)
+    return f
+
+
 with gr.Blocks(title="Voice Dub") as ui:
-    gr.Markdown("# 내 목소리 하나로 여러 언어 녹음 (로컬, 무료)")
+    gr.Markdown("# 내 목소리로 나레이션 · 다국어 녹음 (로컬, 무료)")
     with gr.Row():
         model = gr.Dropdown([(c.label, k) for k, c in engines.REGISTRY.items()], value="chatterbox-mtl", label="TTS 모델")
         ref = gr.Audio(sources=["upload", "microphone"], type="filepath", label="내 목소리 샘플 (조용한 곳, 10~30초)")
-    src = gr.Dropdown(list(translate.NLLB), value="ko", label="원문 언어")
-    text = gr.Textbox(lines=5, label="원문")
-    names = {**engines.XTTS.languages, **{"no": "Norwegian"}}
-    alllangs = {k: v for k, v in sorted({**names, **dict(__import__("chatterbox.mtl_tts", fromlist=["x"]).SUPPORTED_LANGUAGES)}.items())}
-    langs = gr.CheckboxGroup([(f"{n} ({k})", k) for k, n in alllangs.items()], value=["en", "ja", "es"], label="만들 언어 (모델이 미지원이면 건너뜀)")
-    tbtn = gr.Button("① 번역 (결과 편집 가능)")
-    table = gr.Dataframe(headers=["lang", "text"], datatype=["str", "str"], interactive=True, wrap=True,
-                         label="언어별 텍스트 — 직접 수정/입력 가능")
     with gr.Row():
         a, b = gr.Slider(), gr.Slider()
     model.change(sliders, model, [a, b]); ui.load(sliders, model, [a, b])
-    sbtn = gr.Button("② 녹음 생성", variant="primary")
-    outs, zf = gr.File(file_count="multiple", label="언어별 wav"), gr.File(label="zip")
-    tbtn.click(do_translate, [text, src, langs], table)
-    sbtn.click(synth, [table, ref, model, a, b], [outs, zf])
+    alllangs = dict(sorted({**engines.XTTS.languages, "no": "Norwegian", **__import__("chatterbox.mtl_tts", fromlist=["x"]).SUPPORTED_LANGUAGES}.items()))
+    choices = [(f"{n} ({k})", k) for k, n in alllangs.items()]
+
+    with gr.Tab("나레이션"):
+        ntext = gr.Textbox(lines=8, label="읽을 텍스트 (긴 글은 문장 단위로 자동 분할)")
+        nlang = gr.Dropdown(choices, value="ko", label="텍스트 언어")
+        nbtn = gr.Button("음성 생성", variant="primary")
+        nout = gr.Audio(label="결과", type="filepath")
+        nbtn.click(narrate, [ntext, nlang, ref, model, a, b], nout)
+
+    with gr.Tab("다국어 더빙"):
+        src = gr.Dropdown(list(translate.NLLB), value="ko", label="원문 언어")
+        text = gr.Textbox(lines=5, label="원문")
+        langs = gr.CheckboxGroup(choices, value=["en", "ja", "es"], label="만들 언어 (모델이 미지원이면 건너뜀)")
+        tbtn = gr.Button("① 번역 (결과 편집 가능)")
+        table = gr.Dataframe(headers=["lang", "text"], datatype=["str", "str"], interactive=True, wrap=True,
+                             label="언어별 텍스트 — 직접 수정/입력 가능. 비어 있으면 ②가 오류를 냅니다")
+        sbtn = gr.Button("② 녹음 생성", variant="primary")
+        outs, zf = gr.File(file_count="multiple", label="언어별 wav"), gr.File(label="zip")
+        tbtn.click(do_translate, [text, src, langs], table)
+        sbtn.click(synth, [table, ref, model, a, b], [outs, zf])
 
 if __name__ == "__main__":
     ui.launch(server_name="127.0.0.1")
