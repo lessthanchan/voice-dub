@@ -5,6 +5,20 @@ import engines, translate, procs
 REMOTE = bool(os.environ.get("VOICEDUB_REMOTE"))  # Colab etc.: no local-process panel
 
 
+def synth_safe(eng, text, lang, ref, **p):
+    """One retry after freeing GPU cache on out-of-memory; otherwise a readable error."""
+    import gc, torch
+    for attempt in (1, 2):
+        try:
+            return eng.synth(text, lang, ref, **p)
+        except RuntimeError as e:
+            oom = "out of memory" in str(e).lower() or "MPS" in str(e)
+            if oom and attempt == 1:
+                gc.collect(); torch.mps.empty_cache() if torch.backends.mps.is_available() else None
+                continue
+            raise gr.Error(f"합성 실패({'메모리 부족: 다른 프로그램을 닫고 다시 시도' if oom else 'RuntimeError'}): {e}"[:400])
+
+
 def chunks(text, n=200):
     """Split into sentence groups <= n chars; TTS models degrade on long inputs."""
     parts, cur = [], ""
@@ -39,7 +53,7 @@ def do_synth(rows, ref, model, params_json, progress=gr.Progress()):
     for lang, text in progress.tqdm(rows):
         if lang not in eng.languages:
             gr.Warning(f"{lang}: 이 모델은 미지원 → 건너뜀"); continue
-        wavs = [eng.synth(c, lang, ref, **p) for c in chunks(str(text))]
+        wavs = [synth_safe(eng, c, lang, ref, **p) for c in chunks(str(text))]
         if not wavs:
             continue
         gap = np.zeros(int(eng.sr * 0.25), dtype=np.float32)
@@ -73,7 +87,7 @@ def narrate(text, lang, ref, model, a, b, progress=gr.Progress()):
     gap = np.zeros(int(eng.sr * 0.25), dtype=np.float32)
     wavs = []
     for c in progress.tqdm(chunks(text)):
-        wavs += [eng.synth(c, lang, ref, **p), gap]
+        wavs += [synth_safe(eng, c, lang, ref, **p), gap]
     f = os.path.join(tempfile.mkdtemp(prefix="voicedub_"), "narration.wav")
     sf.write(f, np.concatenate(wavs[:-1]), eng.sr)
     return f
@@ -132,4 +146,4 @@ with gr.Blocks(title="Voice Dub") as ui:
         sbtn.click(synth, [table, ref, model, a, b], [outs, zf])
 
 if __name__ == "__main__":
-    ui.launch(server_name="0.0.0.0" if REMOTE else "127.0.0.1", share=REMOTE)
+    ui.launch(server_name="0.0.0.0" if REMOTE else "127.0.0.1", share=REMOTE, show_error=True)
