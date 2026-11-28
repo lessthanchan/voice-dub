@@ -71,11 +71,18 @@ def sliders(model):
     return [gr.update(minimum=lo, maximum=hi, value=v, label=lab) for lo, hi, v, lab in engines.REGISTRY[model].params.values()]
 
 
-def synth(rows, ref, model, a, b, progress=gr.Progress()):
+def need_consent(ok):
+    if not ok:
+        raise gr.Error("목소리 사용 동의에 체크해야 생성할 수 있습니다.")
+
+
+def synth(rows, ref, model, a, b, ok, progress=gr.Progress()):
+    need_consent(ok)
     return do_synth(rows, ref, model, [a, b], progress)
 
 
-def narrate(text, lang, ref, model, a, b, progress=gr.Progress()):
+def narrate(text, lang, ref, model, a, b, ok, progress=gr.Progress()):
+    need_consent(ok)
     if not ref:
         raise gr.Error("목소리 샘플(10~30초)을 올리거나 녹음하세요.")
     if not text.strip():
@@ -106,6 +113,7 @@ def quit_sel(names):
     return msg, refresh()
 
 
+CONSENT = "이 목소리는 제 목소리이거나, 목소리 주인에게 복제·사용 동의를 받았습니다. 만든 음성으로 남을 속이거나 해치지 않겠습니다."
 CSS = ".gradio-container {max-width: 920px !important; margin: 0 auto !important;}"
 # duckcy.pages.dev palette: duck yellow on navy/parchment, system fonts
 FONT = ["-apple-system", "BlinkMacSystemFont", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", "system-ui", "sans-serif"]
@@ -140,6 +148,7 @@ with gr.Blocks(title="Voice Dub") as ui:
         ref = gr.Audio(sources=["upload", "microphone"], type="filepath", label="내 목소리 샘플 (조용한 곳, 10~30초)")
     with gr.Row():
         a, b = gr.Slider(), gr.Slider()
+    ok = gr.Checkbox(label=CONSENT, value=False)
     model.change(sliders, model, [a, b]); ui.load(sliders, model, [a, b])
     alllangs = dict(sorted({**engines.XTTS.languages, "no": "Norwegian", **__import__("chatterbox.mtl_tts", fromlist=["x"]).SUPPORTED_LANGUAGES}.items()))
     choices = [(f"{n} ({k})", k) for k, n in alllangs.items()]
@@ -149,7 +158,7 @@ with gr.Blocks(title="Voice Dub") as ui:
         nlang = gr.Dropdown(choices, value="ko", label="텍스트 언어")
         nbtn = gr.Button("음성 생성", variant="primary")
         nout = gr.Audio(label="결과", type="filepath")
-        nbtn.click(narrate, [ntext, nlang, ref, model, a, b], nout)
+        nbtn.click(narrate, [ntext, nlang, ref, model, a, b, ok], nout)
 
     with gr.Tab("다국어 더빙"):
         src = gr.Dropdown(list(translate.NLLB), value="ko", label="원문 언어")
@@ -161,7 +170,7 @@ with gr.Blocks(title="Voice Dub") as ui:
         sbtn = gr.Button("② 녹음 생성", variant="primary")
         outs, zf = gr.File(file_count="multiple", label="언어별 wav"), gr.File(label="zip")
         tbtn.click(do_translate, [text, src, langs], table)
-        sbtn.click(synth, [table, ref, model, a, b], [outs, zf])
+        sbtn.click(synth, [table, ref, model, a, b, ok], [outs, zf])
 
 if __name__ == "__main__":
     ui.launch(server_name="0.0.0.0" if REMOTE else "127.0.0.1", share=REMOTE, show_error=True, css=CSS, theme=THEME)
