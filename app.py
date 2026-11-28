@@ -106,6 +106,24 @@ def quit_sel(names):
     return msg, refresh()
 
 
+CSS = ".gradio-container {max-width: 920px !important; margin: 0 auto !important;}"
+# duckcy.pages.dev palette: duck yellow on navy/parchment, system fonts
+FONT = ["-apple-system", "BlinkMacSystemFont", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", "system-ui", "sans-serif"]
+THEME = gr.themes.Base(primary_hue=gr.themes.colors.amber, neutral_hue=gr.themes.colors.slate, radius_size=gr.themes.sizes.radius_lg, font=FONT).set(
+    body_background_fill="#FFFFFF", body_background_fill_dark="#0B1426",
+    body_text_color="#14213D", body_text_color_dark="#FFFFFF",
+    body_text_color_subdued="#5B6478", body_text_color_subdued_dark="#A3ABBD",
+    background_fill_primary="#FFFFFF", background_fill_primary_dark="#1A2947",
+    background_fill_secondary="#F7F6F2", background_fill_secondary_dark="#14213D",
+    block_background_fill="#FFFFFF", block_background_fill_dark="#1A2947",
+    border_color_primary="rgba(20,33,61,.10)", border_color_primary_dark="rgba(255,255,255,.10)",
+    button_primary_background_fill="#FFC93C", button_primary_background_fill_hover="#FFD25C",
+    button_primary_background_fill_dark="#FFC93C", button_primary_background_fill_hover_dark="#FFD25C",
+    button_primary_text_color="#14213D", button_primary_text_color_dark="#14213D",
+    color_accent="#FFC93C", color_accent_soft="#FFF4D6", color_accent_soft_dark="#14213D",
+    slider_color="#FFC93C", slider_color_dark="#FFC93C",
+)
+
 with gr.Blocks(title="Voice Dub") as ui:
     gr.Markdown("# 내 목소리로 나레이션 · 다국어 녹음 (로컬, 무료)")
     if not REMOTE:
@@ -146,4 +164,4 @@ with gr.Blocks(title="Voice Dub") as ui:
         sbtn.click(synth, [table, ref, model, a, b], [outs, zf])
 
 if __name__ == "__main__":
-    ui.launch(server_name="0.0.0.0" if REMOTE else "127.0.0.1", share=REMOTE, show_error=True)
+    ui.launch(server_name="0.0.0.0" if REMOTE else "127.0.0.1", share=REMOTE, show_error=True, css=CSS, theme=THEME)
