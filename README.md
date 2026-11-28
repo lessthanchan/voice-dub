@@ -10,3 +10,6 @@ Self-check: `python selftest.py` (macOS `say` voice as sample).
 
 ## Colab (free GPU, much faster)
 Upload `colab/voice_dub.ipynb` at colab.research.google.com, set runtime to T4 GPU, run all cells, open the printed gradio.live URL. (Not yet run on real Colab.)
+
+## Headless (agents/scripts)
+`HF_HOME=/Volumes/NXGames/.hf .venv/bin/python narrate.py --ref voice.wav --lang ko --text "..." --out out.wav` (or `--file in.txt`). Prints the output path. Don't run while the web UI is generating (memory).
