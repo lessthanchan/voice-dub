@@ -1,5 +1,5 @@
 """TTS engine registry. Add a model = add one class + one REGISTRY entry."""
-import torch, numpy as np
+import torch
 
 _load = torch.load  # Chatterbox checkpoints are CUDA-pickled; remap so they load on MPS/CPU
 torch.load = lambda *a, **k: _load(*a, **{**k, "map_location": torch.device("cpu")})
@@ -21,25 +21,7 @@ class ChatterboxMTL:
         return wav.squeeze().cpu().numpy()
 
 
-class XTTS:
-    label = "Coqui XTTS-v2 (17 languages, voice clone, non-commercial license)"
-    params = {"temperature": (0.1, 1.0, 0.65, "다양성"), "speed": (0.5, 2.0, 1.0, "속도")}
-    languages = {k: v for k, v in {
-        "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese",
-        "pl": "Polish", "tr": "Turkish", "ru": "Russian", "nl": "Dutch", "cs": "Czech", "ar": "Arabic",
-        "zh": "Chinese", "ja": "Japanese", "hu": "Hungarian", "ko": "Korean", "hi": "Hindi"}.items()}
-
-    def __init__(self):
-        from TTS.api import TTS  # pip install coqui-tts (optional)
-        self.model = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to("cpu")  # MPS unsupported by XTTS
-        self.sr = 24000
-
-    def synth(self, text, lang, ref, **p):
-        lang = "zh-cn" if lang == "zh" else lang
-        return np.asarray(self.model.tts(text=text, speaker_wav=ref, language=lang, **p), dtype=np.float32)
-
-
-REGISTRY = {"chatterbox-mtl": ChatterboxMTL, "xtts-v2": XTTS}
+REGISTRY = {"chatterbox-mtl": ChatterboxMTL}  # XTTS-v2 removed: CPML bars even indirect commercial use
 _loaded = {}
 
 

@@ -113,7 +113,8 @@ def quit_sel(names):
     return msg, refresh()
 
 
-CONSENT = "이 목소리는 제 목소리이거나, 목소리 주인에게 복제·사용 동의를 받았습니다. 만든 음성으로 남을 속이거나 해치지 않겠습니다."
+CONSENT = "이 목소리는 제 목소리이거나, 목소리 주인에게서 이 용도로 쓰는 데 동의를 받았습니다. 다른 사람을 속이거나 성적·명예훼손적 음성을 만드는 데 쓰지 않겠습니다. (이용 조건: https://github.com/lessthanchan/voice-dub/blob/main/TERMS.md)"
+AI_NOTE = "이 음성은 AI가 생성했습니다. 들리지 않는 워터마크(Perth)가 들어 있습니다. 공개할 때는 AI 생성 음성임을 밝혀 주세요."
 CSS = ".gradio-container {max-width: 920px !important; margin: 0 auto !important;}"
 # duckcy.pages.dev palette: duck yellow on navy/parchment, system fonts
 FONT = ["-apple-system", "BlinkMacSystemFont", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", "system-ui", "sans-serif"]
@@ -133,7 +134,7 @@ THEME = gr.themes.Base(primary_hue=gr.themes.colors.amber, neutral_hue=gr.themes
 )
 
 with gr.Blocks(title="Voice Dub") as ui:
-    gr.Markdown("# 내 목소리로 나레이션 · 다국어 녹음 (로컬, 무료)")
+    gr.Markdown("# 내 목소리로 나레이션 · 다국어 녹음 (로컬, 무료)\nVoice Dub은 생성형 AI로 음성을 만듭니다.")
     if not REMOTE:
         with gr.Accordion("메모리를 많이 쓰는 프로그램 (닫으면 생성이 빨라집니다)", open=True):
             gr.Markdown("선택한 프로그램에 **정상 종료(SIGTERM)** 요청을 보냅니다. 저장 안 한 작업은 사라질 수 있으니 먼저 저장하세요. "
@@ -150,7 +151,7 @@ with gr.Blocks(title="Voice Dub") as ui:
         a, b = gr.Slider(), gr.Slider()
     ok = gr.Checkbox(label=CONSENT, value=False)
     model.change(sliders, model, [a, b]); ui.load(sliders, model, [a, b])
-    alllangs = dict(sorted({**engines.XTTS.languages, "no": "Norwegian", **__import__("chatterbox.mtl_tts", fromlist=["x"]).SUPPORTED_LANGUAGES}.items()))
+    alllangs = dict(sorted(__import__("chatterbox.mtl_tts", fromlist=["x"]).SUPPORTED_LANGUAGES.items()))
     choices = [(f"{n} ({k})", k) for k, n in alllangs.items()]
 
     with gr.Tab("나레이션"):
@@ -158,6 +159,7 @@ with gr.Blocks(title="Voice Dub") as ui:
         nlang = gr.Dropdown(choices, value="ko", label="텍스트 언어")
         nbtn = gr.Button("음성 생성", variant="primary")
         nout = gr.Audio(label="결과", type="filepath")
+        gr.Markdown(AI_NOTE)
         nbtn.click(narrate, [ntext, nlang, ref, model, a, b, ok], nout)
 
     with gr.Tab("다국어 더빙"):
@@ -169,6 +171,7 @@ with gr.Blocks(title="Voice Dub") as ui:
                              label="언어별 텍스트 — 직접 수정/입력 가능. 비어 있으면 ②가 오류를 냅니다")
         sbtn = gr.Button("② 녹음 생성", variant="primary")
         outs, zf = gr.File(file_count="multiple", label="언어별 wav"), gr.File(label="zip")
+        gr.Markdown(AI_NOTE)
         tbtn.click(do_translate, [text, src, langs], table)
         sbtn.click(synth, [table, ref, model, a, b, ok], [outs, zf])
 
